@@ -23,6 +23,11 @@ function ExportActions.exportPhotos(params)
         quality = 85
     end
 
+    local maxDimension = tonumber(params.max_dimension)
+    if maxDimension and maxDimension < 1 then
+        maxDimension = nil
+    end
+
     -- Create destination directory if needed
     LrFileUtils.createAllDirectories(destination)
 
@@ -33,7 +38,7 @@ function ExportActions.exportPhotos(params)
         LR_format = "JPEG",
         LR_jpeg_quality = quality / 100,
         LR_jpeg_useLimitSize = false,
-        LR_size_doConstrain = false,
+        LR_size_doConstrain = maxDimension ~= nil,
         LR_export_colorSpace = "sRGB",
         LR_export_bitDepth = 8,
         LR_collisionHandling = "overwrite",
@@ -49,6 +54,13 @@ function ExportActions.exportPhotos(params)
         LR_minimizeEmbeddedMetadata = false,
         LR_includeVideoFiles = false,
     }
+
+    if maxDimension then
+        exportSettings.LR_size_resizeType = "longEdge"
+        exportSettings.LR_size_maxHeight = math.floor(maxDimension)
+        exportSettings.LR_size_units = "pixels"
+        exportSettings.LR_size_doNotEnlarge = true
+    end
 
     Logger.info("Exporting " .. #photos .. " photos to " .. destination)
 

@@ -259,6 +259,61 @@ async def find_photo_by_path(path: str) -> dict[str, Any]:
 
 
 @mcp.tool()
+async def get_folders(
+    parent_path: str | None = None,
+    include_photo_counts: bool = False,
+) -> dict[str, Any]:
+    """List Lightroom catalog folders.
+
+    Without parent_path, returns the catalog's top-level folders. With
+    parent_path (absolute filesystem path of a folder already in the
+    catalog), returns that folder's child folders.
+    """
+    payload: dict[str, Any] = {}
+    if parent_path:
+        payload["parent_path"] = parent_path
+    if include_photo_counts:
+        payload["include_photo_counts"] = True
+    return await _call("catalog.get_folders", payload, timeout_s=120.0)
+
+
+@mcp.tool()
+async def get_folder_photos(
+    path: str,
+    offset: int = 0,
+    limit: int = 200,
+    include_children: bool = False,
+) -> dict[str, Any]:
+    """List photos in a catalog folder with rating/label/pick metadata.
+
+    path is the folder's absolute filesystem path as shown in Lightroom's
+    Folders panel. Paginated via offset/limit; the response includes the
+    folder's total photo count so callers can page through large folders.
+    """
+    if not path:
+        raise ValueError("path is required")
+    payload: dict[str, Any] = {
+        "path": path,
+        "offset": max(0, int(offset)),
+        "limit": max(1, min(int(limit), 1000)),
+        "include_children": bool(include_children),
+    }
+    return await _call("catalog.get_folder_photos", payload, timeout_s=120.0)
+
+
+@mcp.tool()
+async def set_selection(local_ids: list[int]) -> dict[str, Any]:
+    """Set the Lightroom photo selection to the given local_ids.
+
+    The first id becomes the active photo. Replaces the current selection.
+    """
+    ids = validate_local_ids(local_ids)
+    if not ids:
+        raise ValueError("local_ids is required")
+    return await _call("catalog.set_selection", {"local_ids": ids})
+
+
+@mcp.tool()
 async def get_selected_photo_files(limit: int = 200) -> dict[str, Any]:
     """List selected Lightroom photos with direct file-inspection details."""
     response = await get_selected_photos(limit=limit)
@@ -915,12 +970,14 @@ async def export_photos(
     destination: str,
     local_ids: list[int] | None = None,
     quality: int = 85,
+    max_dimension: int | None = None,
 ) -> dict[str, Any]:
     """Export photos as JPG to a destination folder.
 
     Exports selected photos (or specific local_ids) with all develop
     edits applied as sRGB JPEG files to the given folder path.
-    Creates the folder if it doesn't exist.
+    Creates the folder if it doesn't exist. max_dimension constrains the
+    long edge in pixels (never enlarging), e.g. 1600 for review previews.
     """
     if not destination:
         raise ValueError("destination folder path is required")
@@ -929,6 +986,11 @@ async def export_photos(
         "destination": destination,
         "quality": max(1, min(100, quality)),
     }
+    if max_dimension is not None:
+        max_dimension = int(max_dimension)
+        if max_dimension < 1:
+            raise ValueError("max_dimension must be a positive pixel count")
+        payload["max_dimension"] = max_dimension
     if ids:
         payload["local_ids"] = ids
     return await _call("catalog.export_photos", payload, timeout_s=300.0)

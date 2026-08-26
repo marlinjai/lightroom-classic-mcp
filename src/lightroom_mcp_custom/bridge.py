@@ -34,6 +34,11 @@ class BridgeConfig:
     reconnect_attempts: int = 1
     reconnect_backoff_s: float = 0.5
     max_port_file_age_s: float = 3600.0
+    # Responses arrive as a single JSON line. asyncio's default StreamReader
+    # limit is 64 KiB, which a few hundred photo summaries easily exceed and
+    # readline() then raises, killing the reader loop and forcing the plugin
+    # to restart its bridge. 16 MiB covers thousands of photos per response.
+    stream_limit_bytes: int = 16 * 1024 * 1024
 
 
 class AsyncLightroomBridge:
@@ -65,10 +70,14 @@ class AsyncLightroomBridge:
                 tx_writer: asyncio.StreamWriter | None = None
                 try:
                     # Plugin's "send" socket -> we read responses/events from it.
-                    rx_reader, rx_writer = await asyncio.open_connection(self.config.host, send_port)
+                    rx_reader, rx_writer = await asyncio.open_connection(
+                        self.config.host, send_port, limit=self.config.stream_limit_bytes
+                    )
                     # Plugin's "receive" socket -> we write requests to it (and may also
                     # receive protocol acks or replies depending on socket state).
-                    tx_reader, tx_writer = await asyncio.open_connection(self.config.host, receive_port)
+                    tx_reader, tx_writer = await asyncio.open_connection(
+                        self.config.host, receive_port, limit=self.config.stream_limit_bytes
+                    )
                 except OSError as exc:
                     if rx_writer is not None:
                         rx_writer.close()

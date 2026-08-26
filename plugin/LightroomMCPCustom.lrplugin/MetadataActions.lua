@@ -88,6 +88,11 @@ function MetadataActions.setRating(params)
     if rating < 0 or rating > 5 then
         error("rating must be in range 0..5")
     end
+    -- Lightroom rejects a literal 0 rating ("Invalid rating: 0"); clearing a
+    -- rating requires writing nil.
+    if rating == 0 then
+        rating = nil
+    end
     return applyRawMetadata(params, "rating", rating)
 end
 
